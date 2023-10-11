@@ -1,0 +1,1 @@
+* kde se berou hodnoty jednotlivych filedu

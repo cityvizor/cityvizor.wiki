@@ -1,0 +1,2 @@
+- verejne dostupna cast a administrace
+- struktura stranek - kam vsude je mozne se v CV proklikat, bude vyzadovat vytvorit terminologii - nazvy, kterymi se budeme odkazovat k jednotlivym strankam

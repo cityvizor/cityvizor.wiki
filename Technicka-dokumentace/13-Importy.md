@@ -1,0 +1,1 @@
+* jak jsou technicky realizovane, kde hledat zodpovendny kod

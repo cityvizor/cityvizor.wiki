@@ -1,0 +1,4 @@
+- vytvoreni a editace
+- viditelnost profilu
+- sekce profilu, link na sections endpoint
+- ...
