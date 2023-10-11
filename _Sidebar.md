@@ -18,4 +18,4 @@
   * [Jak Cityvizor importuje data](18-Jak-Cityvizor-importuje-data)
   * [Jak Cityvizor zobrazuje data](19-Jak-Cityvizor-zobrazuje-data)
   * [Správa uživatelů](20-Správa-uživatelů)
-  * [Cityvizor demo](21-Demo)
+  * [Cityvizor demo](21-Cityvizor-demo)
