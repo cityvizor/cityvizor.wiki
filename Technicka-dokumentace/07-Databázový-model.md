@@ -1,3 +1,6 @@
 * pouzita databaze
 * migrace
-* celkove uml
+
+## ERD diagram všech entit
+
+![Cityvizor-ERD-diagram](Cityvizor-ERD-diagram.png))
