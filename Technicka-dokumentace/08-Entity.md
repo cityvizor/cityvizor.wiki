@@ -1,1 +1,31 @@
 * semanticky popis entit, uml diagramy vztahu mezi entitami
+* co je app a data?
+  
+## Profile
+Centralní entitou celé aplikace je `Profile`. `Profile`` reprezentuje správní celek, zapojený do projektu Cityvizor - např. obec, příspevkovou organizaci, kraj či městskou část.
+Entita profile obsahije následující položky:
+* `id`
+* `name`
+* `popup_name`
+* `email` - koho?
+* `ico` - koho?
+* `databox`
+* `gps_x`
+* `gps_y`
+* `url`
+* `status`
+* `edesky`
+* `mapasamospravy`
+* `avatar_type`
+* `token_code`
+* `sum_mode`
+  
+Entita profil obsahuje následující cizí klíče:
+* `type` - Odkazuje se do tabulky `ProfileType`, určuje typ profilu. Aktuálně profil může mít jeden z následujících typů:
+  * `municipality` - profil kraje, obce či městské části
+  * `pbo` - profil příspěvkové organizace
+  * `external` - profil správního celku, který provozuje vlastní instanci Cityvizoru. Po rozkliknutí tohoto profilu bude přesměrován do příslušné instance.
+* `parent` - odkazuje se do tabulky `Profiles`. Určuje nadřazený (rodičovský) profil tohoto profilu. Je povolena třípatrová hiearchie profilů. Profil typu municipalita (např. magistrát města), pod sebou může mít profily příspěvkových organizací a zároveň také profily jiných jiných municipalit (např. městských částí příslušného města). Každá mětská část pod sebou dále může mít profily příspěvkových organizací. Profil příspěvkové organizace pod sebou nemůže mít žádné další profily. Parent může nabývat hodnoty `null` - profil nemusí mít přiřazen žádný rodičovský profil.
+// TODO: obrazek
+* `pbo_category_id` - odkazuje se do tabulky `pbo_categories`. Je validní pouze pro profily typu `pbo`. Pro ostatní profily by mělo být vždy nastaveno na `null`. Pole `pbo_category_id`  určuje kategorii, do které příspěvková organizace spadá (např. kultura, školství, sport...). Kategorie příspěvkové organizace slouží především k tomu, aby podle ní mohly být profily příspěvkových organizací filtrovány a umožňuje tedy uživateli snadněji najít profil, který ho zajímá, v případě, že pod danou municipalitu spadá velké množství příspěvkových organizací. Tabulka `pbo_categories` obsahuje pouze český a anglický název kategorie příspěvkové organizace. Anglický název aplikace aktuálně nevyužívá a je přítomný pouze v naději toho, že Cityvizor bude v budoucnu podporovat angličtinu. 
+* `section_id` - odkazuje se do tabulky `sections`. Sekce združují profily, které budou zobrazeny na hlavní stránce aplikace (TODO: terminologie). Pouze tz profily, které mají nastavené `section_id` budou zobrazeny na halvní stránce a to v příslušné sekci. Každá sekce má jméno, které bude zobrazeno na hlavní stránce, a pořadí, ve kterém se má na hlavní stránce zobrazit.
