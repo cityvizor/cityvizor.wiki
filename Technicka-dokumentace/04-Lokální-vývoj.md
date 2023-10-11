@@ -1,0 +1,8 @@
+- co je treba mit nainstalovane
+- jak to spustit
+- uzitecne prikazy
+- jak pracovat s migracemi
+- seedy ze souboru
+- vsechno z CONTRIBUTING.md
+- stylecheck
+- used best practices for development?

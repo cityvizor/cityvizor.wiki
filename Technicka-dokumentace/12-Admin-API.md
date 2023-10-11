@@ -1,0 +1,1 @@
+idealne vygenerovane z komentaru v kodu

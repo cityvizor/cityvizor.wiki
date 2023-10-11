@@ -1,1 +1,0 @@
-* zalozeno na obsahu CONTRIBUTING.md

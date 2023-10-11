@@ -1,0 +1,1 @@
+* semanticky popis entit, uml diagramy vztahu mezi entitami

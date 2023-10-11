@@ -1,0 +1,1 @@
+Je treba zjistit, co to vlastne je.

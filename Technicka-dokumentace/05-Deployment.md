@@ -1,0 +1,1 @@
+* jak a kde bezi nase instace cityvizoru

@@ -1,0 +1,1 @@
+* jaka pouzivame views a jaky maji dopad na bussiness logiku
