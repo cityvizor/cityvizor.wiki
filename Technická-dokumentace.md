@@ -1,0 +1,1 @@
+Tady bude technická dokumentace cityvizoru.
