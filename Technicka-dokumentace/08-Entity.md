@@ -3,7 +3,8 @@
   
 ## Profile
 Centralní entitou celé aplikace je `Profile`. `Profile`` reprezentuje správní celek, zapojený do projektu Cityvizor - např. obec, příspevkovou organizaci, kraj či městskou část.
-Entita profile obsahije následující položky:
+**Entita profile obsahuje následující položky:**
+
 * `id`
 * `name`
 * `popup_name`
@@ -13,18 +14,32 @@ Entita profile obsahije následující položky:
 * `gps_x`
 * `gps_y`
 * `url`
-* `status`
+* `status` - podílí se na rozhodnutí o tom, jestli a jak je profil zobrazován (další faktory, co se na tomto rozhodnutí podílí, jsou `section_id` a `parent` viz sekce "Profily obcí a příspěvkových organizací v této dokumentaci": TODO). Sloupec je enum, možné hodnoty jsou nadefinovány v kódu. Aktuálně jsou následující:
+  * `visible` :
+    * V seznamu profilů v administraci neodpovídá žádnému  popisku.
+    * Profil je viditelný na `landing-page` (pokud má nastavené `sectionId`) případně na `profile-selection-page` příslušného rodičovského profilu (pokud má nastevený `parent`). Po rozkliknutí je uživatel přesměrován na `profile-detail-page` příslušného profilu.
+  * `pending`"
+    *  V seznamu profilů v administraci odpovídá popisku "připravovaný". 
+    * Profil je viditelný na `landing-page` (pokud má nastavené `sectionId`) případně na `profile-selection-page` příslušného rodičovského profilu (pokud má nastevený `parent`), ale je zobrazen šedou barvou a po rozkliknutí se uživateli zobrazí pop-up informující, že "Data pro tento profil připravujeme.".
+    *  `Profile-detail-page` příslušného profilu je ale dostupná, pokud na ní uživatel má odkaz. 
+  * `hidden`
+    * V seznamu profilů v administraci odpovídá popisku "skrytý".
+    * Profil není viditelný ani na `landing-page` ani na `profile-selection-page` rodičovského profilu.
+    *   `Profile-detail-page` profilu není uživatelům dostupná.
+  * `preview`
+    * ???
 * `edesky`
 * `mapasamospravy`
 * `avatar_type`
 * `token_code`
 * `sum_mode`
-  
-Entita profil obsahuje následující cizí klíče:
+
+**Entita profil obsahuje následující cizí klíče:**
+
 * `type` - Odkazuje se do tabulky `ProfileType`, určuje typ profilu. Aktuálně profil může mít jeden z následujících typů:
   * `municipality` - profil kraje, obce či městské části
   * `pbo` - profil příspěvkové organizace
-  * `external` - profil správního celku, který provozuje vlastní instanci Cityvizoru. Po rozkliknutí tohoto profilu bude přesměrován do příslušné instance.
+  * `external` - profil správního celku, který provozuje vlastní instanci Cityvizoru. Po rozkliknutí tohoto profilu bude uživatel přesměrován do příslušné instance.
 * `parent` - odkazuje se do tabulky `Profiles`. Určuje nadřazený (rodičovský) profil tohoto profilu. Je povolena třípatrová hiearchie profilů. Profil typu municipalita (např. magistrát města), pod sebou může mít profily příspěvkových organizací a zároveň také profily jiných jiných municipalit (např. městských částí příslušného města). Každá mětská část pod sebou dále může mít profily příspěvkových organizací. Profil příspěvkové organizace pod sebou nemůže mít žádné další profily. Parent může nabývat hodnoty `null` - profil nemusí mít přiřazen žádný rodičovský profil.
 ![Cityvizor-parent-hiearchy](https://github.com/cityvizor/cityvizor/assets/54283724/a762fb6a-e91c-42c6-a4ec-0a191502e5da)
 
