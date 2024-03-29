@@ -1,3 +1,202 @@
-* jak jsou technicky realizovane, kde hledat zodpovendny kod
+Cityvizor podporuje nasledujici typy importu dat:
+
+* `cityvizor` - primarni zpusob importu dat do Cityvizoru, vstupem jsou .csv soubory, co obsahuji danou mnozinu sloupcu (tzv. cityvizor format) 
+* `ginis` - soubory vyexportovane z ucetniho systemu Ginis ve formaty .kxx (veta 56g), importer nejprve provede konverzi z .kxx do `cityvizor` .csv formatu a pote provede standardni cityvizor import
+* `internerstream` - TODO
+*  `pbo_expected_plan`, `pbo_real_plan`  `pbo_aa_names`  - TODO
+
+## Import pipeline
+
+Import se sklada z nasledujicich kroku (viz nasledujici diagram):
+
+1. uzivatel posle API request se soubory, ktere si preje importovat
+
+2. API:
+
+   * ulozi obdrzene soubory na disk na serveru
+   * vytvori zaznam v databazi v tabulce `app.imports` , zaznam obsahuje cestu k adresari, kam byly soubory nahrany, format importu (`cityvizor`, `gninis`... ) a import status `pending`
+
+3. schedulovany job (worker) v pravidelnych intervalech kontroluje tabulku `app.imports`. Pokud v ni najde zaznam se statusem `pending`, nacte prislusne soubory z disku (podle cesty v import zaznamu) a zahaji prislusny typ importu podle formatu ulozenem v import zaznamu, samotny import zpacuje data zpusobem, ktery je specificky typu importu a vysledek ulozi do databaze
+
+   * jelikoz je import pipeline aktualne ve fazi prestavby, existuji dva separatni workeri
+
+     * puvodni worker implementovani v javascriptu, ktery aktualne resi vsechny typy importu krome `ginis`
+     * novy worker implementovany v ASP.NET, ktery aktualne resi pouze `ginis` importy
+
+     workeri zpracovavaji pouze ty `pending` import zaznamy, co maji format, ktery dany worker podporuje.
+
+   *  do budoucna je snaha presunout veskerou logiku importu do ASP.NET workera
 
 ![ImportComponents](https://github.com/cityvizor/cityvizor/assets/54283724/6011ef20-5fdf-4e32-af91-3f7071d0eff4)
+
+## Cityvizor import
+
+* TODO
+* ocekava soubory
+  * `/^.*accounting.*\.csv/` - ucetni zaznamy
+    * obsahuje zaznamy typu
+      * `POK` - ty se na cityvizoru zobrazuji jako "skutecnost"
+      * `ROZ` - ty se na cityvizory zobrazuji jako "rozpocet"
+  * `/^.*payments.*\.csv/` - faktury
+  * `/^.*data.*\.csv/` - obsahuje jak accounting tak payments zaznamy
+  * `/^.*events.*\.csv/` - ciselnik akci
+
+## Ginis import a .kxx format
+
+### Struktura  .kxx dokumentu (veta 56g)
+
+#### 5/@ -  hlavicka celeho .kxx souboru
+
+```
+5/@xxxxxxxx00yy000cccc 
+```
+
+* `xxxxxxxx` 8-10 mist ICO - cely soubor obsahuje zaznamy pro jednu entitu urcenou timto ICO
+* `00` delimiter
+* `yy`  2 mista obdobi zpracovani - mesic
+* `000` delimiter
+* `cccc` 4 mista číslo licence zpracovatelského programu (ignorujeme)
+
+Budeme parsovat z prava, tam vime fixni format
+
+Priklad:
+
+```
+5/@44992785160009000MBMC
+```
+
+#### 6/@ - hlavicka zaznamu pro dany mesic
+
+* do dalsiho 6/@ nasleduji zaznamy pro dane obdobi,G/@ zaznamy pak zacinaji dnem, ke kteremy se vazi
+* dvojice mesic a druh dokladu(`DocumentType`) by mela byt v kxx souboru unikatni - kxx soubor muze obsahovat nejvys jeden blok pro dany mesic s danym druhem dokladu vstupu
+
+```
+6/@xxxxxxxxyyzz_t_rrrr 
+```
+
+* `xxxxxxxx ` 8 mist ICO (Medlanky maji z nejakeho duvodu 10 mist (s 16 na konci)) - asi by melo matchovat na to, co je na zacatku souboru
+* `yy`  2 mista obdobi zpracovani - mesic
+* `zz` - druh dokladu - aktualne podporujeme pouze hodnoty 0, 2 a 3, ostatni jsou logovany jako error a zaznam je ignorovan, urcuje typ vysledneho `accountingRecord`
+  * 00 = běžný měsíc -> `POK`
+  * 01 = počáteční stavy 
+  * 02 = rozpočet schválený -> `RozSh`
+  * 03 = rozpočet upravený (interní) -> `RozPz`
+  * 04 = závěrečné zápisy 
+  * 05 = uzavírací zápisy 
+  * 06 = blokace rozpočtu 
+  * 07 = rozpočet resortní 
+  * 08 = rozpočet vládní 
+  * 09 = požadavek na rozpočet 
+* mezera
+* `t` - identifikátor vstupu - ignorujeme
+  * 0,1 = připojí doklad k existujícímu dokladu 
+  * 2 = přepíše existující doklad se stejnou licencí 
+  * 3 = přepíše existující doklad bez ohledu na licenci 
+  * 4 = před vstupem vymaže kompletní měsíční data 
+  * 5 = před vstupem vymaže kompletní měsíční data a po vstupu přepočte stavy 
+  * 6 = před vstupem vymaže data podle měsíce a druhu dokladu 
+  * 7 = před vstupem vymaže data podle měsíce a druhu dokladu a po vstupu přepočte stavy 
+* mezera
+* `rrrr` - účetní rok - pro nase ucely by mel byt u vsech zaznamu v jednom souboru stejny, protoze delame vzdy import v ramci jednoho roku
+
+Priklad:
+
+```
+6/@44992785160102 2 2023
+```
+
+#### G/@ - radek dokladu
+
+```
+G/@ddccccccccc000sssaaaakkoooooollllzzzuuuuuuuuujjjjjjjjjjgggggggggggggmmmmmmmmmmmmmmmmmm_
+dddddddddddddddddd_
+```
+
+* `dd` - den zauctovani, 2 mista
+* `ccccccccc` - cislo dokladu, 9 mist, v datech medlanek casto obsahuje zleva mezery - ktere pravdepodobne nahrazuji leading zeros (semantically null), pro jedno cislo dokladu muzu mit (ve stejne sekci) hodne zaznamu
+* `000` delimiter
+* `sss` syntetika (SU) - 3 místa (cislice - melo by se to mapovat na neco v tabulce ciselniky?) (synteticky ucet)
+* `aaaa`- analytika (AU) - 4 místa (cislice - melo by se to mapovat na neco v tabulce ciselniky?) (analyticky ucet)
+* `kk` - kapitola(KAP) - 2 místa (cislice)
+* `oooooo` - oddíl,paragraf (ODPA) - 6 míst (cislice)
+* `llll` - položka (POL) - 4 místa (cislice)
+* `zzz` - záznamová jednotka (ZJ) - 3 místa (cislice)
+* `uuuuuuuuu` - účelový znak (UZ) - 9 míst (cislice)
+* `jjjjjjjjjj` - organizační jednotka (ORJ) - 10 míst (cislice)
+* `ggggggggggggg` - organizace (ORG) - 13 míst
+* `mmmmmmmmmmmmmmmmmm` - má dáti - pevná desetinná tečka - 18 míst
+* `dddddddddddddddddd` - dal - pevná desetinná tečka - 18 míst
+  * cisla jsou uvedena s pevnou desetinnou teckou - 16 pozic pred desetinou teckou, posledni 2 za desetinnou teckou
+  * podtrzitko je placeholder pro (vztahuje se k `ma dati` `dal` castkam)
+    * mezeru pro kladnou castku 
+    * `C` ci `-` pro zapornou castku
+  * hopefully by v kazdem zaznamu melo byt nejvys jedno z nich nenulove
+
+Priklad:
+
+```
+G/@01   100001000231001000006310516300000000000000000000001610000000000000000000000000000 000000000000002760 
+```
+
+#### G/\# přenos popisu dokladu  # 
+
+* popis, co se vztahuje k celemu dokladu (ktery se sklada z potencialne vetsiho mnozstvi G/@ radek se stejnym cislem dokladu (`DocumentId`))
+
+* následuje za posledním řádkem dokladu po případném popisu řádku dokladu
+
+```
+G/@01   830041000311030400000000000000000000000000000000000000000000000000000000000481100 000000000000000000 
+G/@01   830041000603030000000000000025000000000000000000000000000000000000000000000000000 000000000000481100 
+G/@01   830041000797031100000000060100000000011100000000000000000000000000000000000481100 000000000000000000 
+G/@01   830041000797060300000001000500000000000000000000000000000000111000000000000000000 000000000000481100 
+G/#0001   830041*PDD-A;*ODPH-2022;*ECDD-16000448/17;*DICT-Vlasák Petr;*EVK-DDP-201316000448;
+G/#0002   830041*EVKT-16DDP1602 - pronájmy zahrádek;*PID-MBMCX001RAK2;
+G/#0003   830041*OFJP-Vlasák Petr;*OFMP-Žebětínek 178/15, Brno, 62100, Česká republika;*DZP-20220301;*DUD-20220301;
+G/#0004   830041*DVD-20220301;*DEV-20220301;*OZP-A;*POP-N;*INR-N;*ECDDO-16000448/17;*DUDO-20220301;
+```
+
+```
+G/$rrrrccccccccctttttttttttttttttttttttttttttttttttttttt...
+```
+
+* `rrrr` - jednoznačné číslo řádky popisu v rámci dokladu
+* `ccccccccc`  číslo dokladu,  melo by sedet na cislo dokladu na predchazejici G/@ radce
+* `ttttttt...` - text k řádku dokladu - stringovy popis, libobvolne dlouhy, konci newline
+  * seznam dvojic: `*key-value;` 
+    * parsuji se do `Descriptions` dictionary na `KxxDocument`
+    * nektere klice jsou specialni
+      * `IC` - urcuje `CounterpartyId` (required na kxx dokumentu)
+      * `DIC` - urcuje `CounterpartyName`  (required na kxx dokumentu)
+      * `EVKT` - pokud je pritomny, jako descriptions se pouzije jeho hodnota, jinak se pouzije konkatenace `PlainTextDescriptions` nactenych z `G/$ ` radku
+  * nebo EVK (evidencni kniha) zaznam: `*EVK-key-value;` `*EVK-DDP-201316000448;`
+    * zajimaji nas klice: (pokud je jeden z nich pritomny, `KxxDocument` reprezentuje fakturu, hodnota pak urcuje typ `paymentRecordu`, co odpovida teto fakture)
+      * `KOF` kniha odeslych faktur
+      * `KDF` kniha doslych faktur
+
+#### G/$ přenos popisu řádku dokladu 
+
+* následuje pouze za G/@, ke kterému se vztahuje - pridava textovy popis predchazejicimu G/@ radku - vztahuje se k poslednimu predchozimu G/@ s prislusnym cislem dokladu
+
+* parsuje se na `Descriptions` prislusne konkretnimu `DocumentBalance` zaznamu
+
+  * priklad
+
+    ```
+    G/@07   100003000231000000003639612200000000000000000000001610000000000000000000000000000 000000000015200000 
+    G/$0001   100003Komunální služby a územní rozvoj - akce "Prvky pro psí výběh"
+    G/@07   100003000231000000003113612100000000006600000000001610000003192000000000000000000 000000000370000000 
+    G/$0001   100003Základní škola - zapojení investičního transferu na akci"Projekt na Sportoviště a další prostory pro ZŠ Hudcova 35 a komunitní činnost v Medlánkách"
+    G/@07   100003000231000000000000811500000000000000000000000000000000000000000000015200000 000000000000000000 
+    G/$0001   100003Zapojení nedočerpaných finančních prostředků z roku 2021 do výdajů roku 2022 na akci "Prvky pro psí výběh"
+    G/@07   100003000231000000000000811500000000000000000000000000000000000000000000370000000 000000000000000000 
+    G/$0001   100003Zapojení nedočerpaných finančních prostředků z roku 2021 do výdajů roku 2022 na akci "Projekt na Sportoviště a další prostory pro ZŠ Hudcova 35"
+    ```
+
+```
+G/$rrrrccccccccctttttttttttttttttttttttttttttttttttttttt...
+```
+
+* `rrrr` -  4 jednoznačné číslo řádky v dokladu v rámci dokladu 
+* `ccccccccc` 9 číslo dokladu,  melo by sedet na cislo dokladu na predchazejici G/@ radce
+* `ttttttt...` - text k řádku dokladu - stringovy popis, libobvolne dlouhy, konci newline
+
