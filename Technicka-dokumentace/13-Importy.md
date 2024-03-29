@@ -69,12 +69,27 @@ Import se sklada z nasledujicich kroku (viz nasledujici diagram):
 
 ### Parsovani .kxx
 
+* parsovani .kxx formatu ma na starost `Converter` projekt `Cityvizor.Importer.sln` 
+* parsovani probiha ve dvou fazich
+  * nejprve `KxxParser` naparsuje jedtotlive radky .kxx souboru a sestavi z nich seznam `KxxDocument` objektu (radky prislusne danemu "dokumentu" jsou urceny podle `DocumentId`)
+  * nasledne `KxxRecordBuilder` zpracuje `KxxDocument`s a vytvori na jejich zaklade seznam `AccountingRecord`s a seznam `PaymentRecords` - tyto objekty uz maji format odpovidajici strukture `accounting.csv` a `payments.csv` souboru, ktere ocekava `citivizor` import
+
 
 ![kxxParser](https://github.com/cityvizor/cityvizor/assets/54283724/82972f0f-507a-464e-9caf-4fe25aa289c9)
 
 
 
 ### Struktura  .kxx dokumentu (veta 56g)
+
+Kxx soubor se sklada z radek 5 typu. Zacina radkou 5/@, ktera predtavuje hlavicku celeho souboru a obsahuje ICO organizace, jejiz ucetni data soubor obsahuje.  
+
+Pak nasleduje mnozina bloku, z nichz kazdy zacina radkou 6/@. Kazdy blok predstavuje mnozinu ucetnich zaznamu daneho typu (urceneho polem "druh dokladu") pro dany mesic. Kombinace mesic a druh dokladu by v souboru mela byt unikatni.
+
+Dale nasleduje mnozina G/@ radek, ktere predstavuji jednotlive ucetni zaznamy (`Balances`) pro dany mesic a typ, pripadne prokladanych G/$ radkami, krere ucetnim zaznamum pridavaji textove popisy. 
+
+6/@ blok muze take obsahovat G/\# radky, ktere pridavaji popisy a metadata `KxxDocument`u (navazano podle `DocumentId`).
+
+6/@ blok neurcuje `KxxDocument`, radky, ktere se vazi ke stejnemu `KxxDocument`u maji stejne `DocumentId` a jsou ve stejnem bloku.
 
 #### 5/@ -  hlavicka celeho .kxx souboru
 
@@ -230,4 +245,22 @@ G/$rrrrccccccccctttttttttttttttttttttttttttttttttttttttt...
 * `rrrr` -  4 jednoznačné číslo řádky v dokladu v rámci dokladu 
 * `ccccccccc` 9 číslo dokladu,  melo by sedet na cislo dokladu na predchazejici G/@ radce
 * `ttttttt...` - text k řádku dokladu - stringovy popis, libobvolne dlouhy, konci newline
+
+### KxxRecordBuilder
+
+`KxxDocument` vyprodukovany predchozim krokem svoji strukturou neodpovida datum, ktere ocekava Cityvizor. Proto je potreba, aby `KxxRecordBuilder` data preusporadal do `AccountingRecords` a `PaymentRecords`, ktere uz odpovidaji strukture dat Cityvizoru.
+
+`KxxRecordBuilder` nejprve zvaliduje, zda `KxxDocument` ma podporovany typ (`DocumentType` nacteny z 6/@ hlavicky bloku). Aktualne podporujeme pouze hodnoty 0, 2, 3. Pokud se jedna o `AccountingRecord` (viz. nize), `DocumentType` urcuje typ recodu.
+
+```
+0 => POK
+2 => RozSch // rozpocet schvaleny
+3 => RozPz // rozpocet po zmenach
+```
+
+`KxxRecordBuilder` musi odlisit, zda dany `KxxDocument` obsahuje data, ktera odpovidaji Cityvizorovym `AccountingRecords` , nebo `PaymentRecords`.  To je urceno tim, zda `EvkDesriptions` (evidencni kniha) (naparsovane z G/\# radku) obsahuji klic `KDF` (kniha doslych faktur) ci `KOF` (kniha odeslych faktur). Pokud ano, jedna se o Payments, jinak o Accounting. Pokud se jedna o `PaymentRecord`, `KOF` ci `KDF` urcuje typ recordu. Z kazdeho `Balance` zaznamu daneho `KxxDocumentu`, ktery je shledan relevantnim (viz nize)  je vytvoren 1 record (accounting ci payment).
+
+`KxxRecordBuilder` pouziva pouze balances, co maji `ItemNumber` > 1000 && `ItemNumber` < 9000. Ostatni balances ignoruje.
+
+
 

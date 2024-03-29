@@ -1,1 +1,1 @@
-Je treba zjistit, co to vlastne je.
+Demo na predvadeni obcim, co uvazuji o zapojeni, take parsoval .kxx.
