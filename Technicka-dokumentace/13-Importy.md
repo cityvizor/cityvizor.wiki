@@ -69,7 +69,8 @@ Import se sklada z nasledujicich kroku (viz nasledujici diagram):
 
 ### Parsovani .kxx
 
-![kxxParser](https://github.com/cityvizor/cityvizor/assets/54283724/31d7aa94-d328-4d90-bd1c-eaf956eedb4a)
+[13-Importy.md](https://github.com/cityvizor/cityvizor/files/14805211/13-Importy.md)
+
 
 
 ### Struktura  .kxx dokumentu (veta 56g)
