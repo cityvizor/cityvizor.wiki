@@ -47,10 +47,10 @@ Import se sklada z nasledujicich kroku (viz nasledujici diagram):
 
   ```json
   {
-  	format: "kxx",
-  	importId: 42,
-  	AccoutingFileName: "/path/ucto.kxx",
-  	BudgetFileName : "/path/rozp.kxx"
+  	"Format": "kxx",
+  	"ImportId": 42,
+  	"AccoutingFileName": "/path/ucto.kxx",
+  	"BudgetFileName" : "/path/rozp.kxx"
   }
   ```
 
@@ -60,10 +60,10 @@ Import se sklada z nasledujicich kroku (viz nasledujici diagram):
 
     ```json
     {
-    	format: "cityvizor",
-    	importId: 42,
-    	AccoutingFileName: "/path/accounting.csv",
-    	PaymentsFileName: "/path/payments.csv"
+    	"Format": "kxx",
+    	"ImportId": 42,
+    	"AccoutingFileName": "/path/accounting.csv",
+    	"PaymentsFileName": "/path/payments.csv"
     }
     ```
 
@@ -258,9 +258,15 @@ G/$rrrrccccccccctttttttttttttttttttttttttttttttttttttttt...
 3 => RozPz // rozpocet po zmenach
 ```
 
-`KxxRecordBuilder` musi odlisit, zda dany `KxxDocument` obsahuje data, ktera odpovidaji Cityvizorovym `AccountingRecords` , nebo `PaymentRecords`.  To je urceno tim, zda `EvkDesriptions` (evidencni kniha) (naparsovane z G/\# radku) obsahuji klic `KDF` (kniha doslych faktur) ci `KOF` (kniha odeslych faktur). Pokud ano, jedna se o Payments, jinak o Accounting. Pokud se jedna o `PaymentRecord`, `KOF` ci `KDF` urcuje typ recordu. Z kazdeho `Balance` zaznamu daneho `KxxDocumentu`, ktery je shledan relevantnim (viz nize)  je vytvoren 1 record (accounting ci payment).
+`KxxRecordBuilder` musi odlisit, zda dany `KxxDocument` obsahuje data, ktera odpovidaji Cityvizorovym `AccountingRecords` , nebo `PaymentRecords`.  To je urceno tim, zda `EvkDesriptions` (evidencni kniha) (naparsovane z G/\# radku) obsahuji klic `KDF` (kniha doslych faktur) ci `KOF` (kniha odeslych faktur). Pokud ano, jedna se o Payments, jinak o Accounting. Pokud se jedna o `PaymentRecord`, `KOF` ci `KDF` urcuje typ recordu. 
 
-`KxxRecordBuilder` pouziva pouze balances, co maji `ItemNumber` > 1000 && `ItemNumber` < 9000. Ostatni balances ignoruje.
+`KxxRecordBuilder` dale vyfiltruje balances daneho dokumentu.`KxxRecordBuilder` pouziva pouze balances, co maji `ItemNumber` > 1000 && `ItemNumber` < 9000. Ostatni balances ignoruje.
+
+Pokud `KxxDocument` odpovida typu payments, z kazdeho balance zaznamu v danem dokumentu je vytvoren 1 `PaymentRecord`.
+
+Pokud `KxxDocument` odpovida typu accounting, jeho balances se sgrupuju podle `uint Paraghraph, uint Item, ulong Organization, ulong OrganizationUnit, AccountingRecordType RecordType`. Z kazde takove grupy balances je vytvoren 1 `AccountingRecord` tak, ze jsou castky jednotlivych balances secteny.
+
+
 
 
 
