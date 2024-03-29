@@ -43,6 +43,34 @@ Import se sklada z nasledujicich kroku (viz nasledujici diagram):
 
 ## Ginis import a .kxx format
 
+* ASP.NET worker najde v databazi v `app.imports` tabulce zaznam se statusem `pending` a formatem `ginis`. Ocekava, ze field `importDir` tohoto zaznamu bude nastaven na cestu k souboru `import_metadata.json`, ktery se nachazi v import adresari. Ocekava, ze metadata soubor ma nasledujici strukturu:
+
+  ```json
+  {
+  	format: "kxx",
+  	importId: 42,
+  	AccoutingFileName: "/path/ucto.kxx",
+  	BudgetFileName : "/path/rozp.kxx"
+  }
+  ```
+
+* worker nacte soubory urcene cestami v metadatech, provede parsovani .kxx (viz. dale), tim ziska seznam `AccountingRecords` a seznam `PaymentRecords` (slitim zaznamu z obou souboru). Ty ulozi na disk do souboru `/path/accounting.csv.` a `/path/payments.csv`. Nastavi format prislusne import entity v db na `cityvizor` a `importDir` teto entity na `/path/`, aby byla dalsi faze importu zpacoavana puvodnim .js parserem.
+
+  * pozdeji, az bude i `cityvizor` faze importu zpracovavana novym ASP.NET workerem, woker na konci `ginis` importu vytvori novy metadata file s informacemi pro `cityvizor`  fazi importu a nastavi `importDir` na cestu k tomuto souboru
+
+    ```json
+    {
+    	format: "cityvizor",
+    	importId: 42,
+    	AccoutingFileName: "/path/accounting.csv",
+    	PaymentsFileName: "/path/payments.csv"
+    }
+    ```
+
+### Parsovani .kxx
+
+
+
 ### Struktura  .kxx dokumentu (veta 56g)
 
 #### 5/@ -  hlavicka celeho .kxx souboru
