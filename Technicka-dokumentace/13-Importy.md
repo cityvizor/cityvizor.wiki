@@ -5,6 +5,74 @@ Cityvizor podporuje nasledujici typy importu dat:
 * `internerstream` - TODO
 *  `pbo_expected_plan`, `pbo_real_plan`  `pbo_aa_names`  - TODO
 
+```mermaid
+flowchart TB
+  subgraph ODT[ODT modul]
+    direction TB
+    O1["GINIS"]
+    O2["ODT modul"]
+    O3["Cityvizor ZIP<br/>data / accounting / payments / events CSV"]
+    O4["Import API<br/>automatizované předání"]
+    O1 --> O2 --> O3 --> O4
+  end
+
+  subgraph INTERNET[InternetStream]
+    direction TB
+    I1["InternetStream / open data"]
+    I2["ZIP: RU.csv + SK.csv"]
+    I3["Automatické stažení z URL<br/>podle periody nastavené u roku"]
+    I1 --> I2 --> I3
+  end
+
+  subgraph KXX[KXX bez ODT modulu]
+    direction TB
+    K1["GINIS"]
+    K2["KXX"]
+    K3["KXX parser<br/>→ Cityvizor accounting.csv + payments.csv"]
+    K4["Ruční upload v administraci"]
+    K1 --> K2 --> K3 --> K4
+  end
+
+  subgraph PBO[PBO]
+    direction TB
+    P1["PBO CSV<br/>očekávaný plán / reálný plán / názvy"]
+    P2["Ruční upload v administraci"]
+    P1 --> P2
+  end
+
+  O4 --> UPLOAD
+  K4 --> UPLOAD
+  P2 --> UPLOAD
+  I3 --> DOWNLOAD
+
+  UPLOAD["HTTP server<br/>přijme upload a rozbalí soubory<br/>do importního adresáře"]
+  DOWNLOAD["Download worker<br/>stáhne ZIP z URL a rozbalí jej<br/>do importního adresáře"]
+  Q["Společná fronta<br/>app.imports: pending"]
+  W["Worker vezme job z fronty<br/>a podle formátu spustí parser"]
+
+  UPLOAD --> Q
+  DOWNLOAD --> Q
+  Q --> W
+
+  W -->|"ODT + KXX: cityvizor"| CV["Cityvizor parser"]
+  W -->|internetstream| IS["InternetStream parser"]
+  W -->|PBO| PP["PBO parser"]
+
+  CV --> D1[("data.accounting<br/>data.payments<br/>data.events")]
+  IS --> D2[("data.accounting<br/>data.payments")]
+  PP --> D3[("data.pbo_expected_plans<br/>data.pbo_real_plans<br/>data.pbo_aa_names")]
+
+  classDef automatic fill:#e9f7ec,stroke:#4b8f58,color:#18351d;
+  classDef manual fill:#e8f1ff,stroke:#4a78b8,color:#14253d;
+  classDef process fill:#fff4dd,stroke:#b8892d,color:#3f2c0c;
+  classDef database fill:#f3eafa,stroke:#80609a,color:#291d33;
+
+  class O1,O2,O3,O4,I1,I2,I3 automatic;
+  class K1,K2,K3,K4,P1,P2 manual;
+  class UPLOAD,DOWNLOAD,Q,W,CV,IS,PP process;
+  class D1,D2,D3 database;
+```
+
 ## Import pipeline
 
 Import se sklada z nasledujicich kroku (viz nasledujici diagram):
