@@ -1,9 +1,9 @@
-Cityvizor podporuje nasledujici typy importu dat:
+Cityvizor podporuje následující vstupní cesty a formáty importu dat:
 
-* `cityvizor` - primarni zpusob importu dat do Cityvizoru, vstupem jsou .csv soubory, co obsahuji danou mnozinu sloupcu (tzv. cityvizor format) 
-* `ginis` - soubory vyexportovane z ucetniho systemu Ginis ve formaty .kxx (veta 56g), importer nejprve provede konverzi z .kxx do `cityvizor` .csv formatu a pote provede standardni cityvizor import
-* `internerstream` - TODO
-*  `pbo_expected_plan`, `pbo_real_plan`  `pbo_aa_names`  - TODO
+* `cityvizor` – primární interní formát. Vstupem jsou CSV soubory se strukturou Cityvizoru pro účetní záznamy, platby a číselník akcí.
+* GINIS / KXX – ODT modul vytvoří Cityvizor ZIP a předá jej přes importní API. Bez ODT modulu je nejprve nutné převést soubory KXX (věta 56g) na `accounting.csv` a `payments.csv`; do aplikace pak vstupují jako formát `cityvizor`.
+* `internetstream` – automatický import otevřených dat. Worker podle nastavení roku stáhne ZIP se soubory `RU.csv` a `SK.csv`, převede je na účetní záznamy a platby a zapíše je do Cityvizoru.
+* `pbo_expected_plan`, `pbo_real_plan`, `pbo_aa_names` – samostatné CSV importy očekávaného plánu, reálného plánu a názvů analytických účtů příspěvkových organizací.
 
 ```mermaid
 flowchart TB
@@ -75,73 +75,65 @@ flowchart TB
 
 ## Import pipeline
 
-Import se sklada z nasledujicich kroku (viz nasledujici diagram):
+Graf výše zachycuje zdroje dat i jejich společnou cestu přes frontu. Uvnitř aplikace má import dvě oddělené fáze: přijetí vstupu a asynchronní zpracování workerem.
 
-1. uzivatel posle API request se soubory, ktere si preje importovat
+### 1. Přijetí vstupu a vytvoření jobu
 
-2. API:
+Import může začít dvěma způsoby:
 
-   * ulozi obdrzene soubory na disk na serveru
-   * vytvori zaznam v databazi v tabulce `app.imports` , zaznam obsahuje cestu k adresari, kam byly soubory nahrany, format importu (`cityvizor`, `gninis`... ) a import status `pending`
+* **Upload přes API** – administrace, ODT modul nebo jiný klient odešle multipart request. Express router ověří rok a oprávnění, případně založí záznam roku v `app.years`, vytvoří unikátní importní adresář a do něj přesune CSV nebo rozbalí ZIP.
+* **Automatické stažení** – u roků s nastaveným `importUrl` a `importPeriodMinutes` kontroluje worker každých deset minut, zda nastal čas na nový import. Stáhne ZIP, rozbalí jej a u formátu `internetstream` předem ověří přítomnost neprázdných souborů `RU.csv` a `SK.csv`.
 
-3. schedulovany job (worker) v pravidelnych intervalech kontroluje tabulku `app.imports`. Pokud v ni najde zaznam se statusem `pending`, nacte prislusne soubory z disku (podle cesty v import zaznamu) a zahaji prislusny typ importu podle formatu ulozenem v import zaznamu, samotny import zpacuje data zpusobem, ktery je specificky typu importu a vysledek ulozi do databaze
+Obě cesty nakonec vytvoří v `app.imports` záznam se stavem `pending`. Obsahuje zejména profil, rok, formát, cestu k importnímu adresáři a příznak `append`. Odpověď upload API tedy potvrzuje přijetí jobu, nikoli úspěšné zapsání dat.
 
-   * jelikoz je import pipeline aktualne ve fazi prestavby, existuji dva separatni workeri
+`POST` standardně nahrazuje data odpovídající nahraným souborům, zatímco podporované `PATCH` endpointy nastavují režim append. InternetStream vždy nahrazuje účetní záznamy i platby daného profilu a roku.
 
-     * puvodni worker implementovani v javascriptu, ktery aktualne resi vsechny typy importu krome `ginis`
-     * novy worker implementovany v ASP.NET, ktery aktualne resi pouze `ginis` importy
+### 2. Zpracování workerem
 
-     workeri zpracovavaji pouze ty `pending` import zaznamy, co maji format, ktery dany worker podporuje.
+Samostatný Node.js/TypeScript worker kontroluje frontu každých deset sekund. Pokud právě žádný import neběží, vybere nejstarší `pending` job, označí jej jako `processing` a podle hodnoty `format` spustí odpovídající importer:
 
-   *  do budoucna je snaha presunout veskerou logiku importu do ASP.NET workera
+* `cityvizor` → Cityvizor parser,
+* `internetstream` → InternetStream parser,
+* `pbo_expected_plan`, `pbo_real_plan`, `pbo_aa_names` → PBO parser.
 
-![ImportComponents](https://github.com/cityvizor/cityvizor/assets/54283724/6011ef20-5fdf-4e32-af91-3f7071d0eff4)
+Importy se zpracovávají sériově. Job ve stavu `processing` starší než 30 minut worker označí jako chybný; toto označení samo o sobě nezastaví případné stále běžící zpracování.
+
+Importer načte soubory z `importDir`, naparsuje a zvaliduje řádky a přes transformery je zapíše do příslušných tabulek `data.*`. Zápis business dat probíhá v databázové transakci: při běžné chybě se změny rollbacknou, jinak se commitnou. Aktualizace validity roku a finálního stavu importu probíhají samostatně mimo tuto transakci.
+
+Po dokončení worker uloží do `app.imports` stav `success` nebo `error`, čas dokončení, chybovou zprávu a logy. InternetStream může skončit jako `success` s nenulovým `warningCount`, pokud přeskočil jednotlivé neplatné řádky, ale oba vstupní soubory obsahovaly použitelná data.
 
 ## Cityvizor import
 
-* TODO
-* ocekava soubory
-  * `/^.*accounting.*\.csv/` - ucetni zaznamy
-    * obsahuje zaznamy typu
-      * `POK` - ty se na cityvizoru zobrazuji jako "skutecnost"
-      * `ROZ` - ty se na cityvizory zobrazuji jako "rozpocet"
-  * `/^.*payments.*\.csv/` - faktury
-  * `/^.*data.*\.csv/` - obsahuje jak accounting tak payments zaznamy
-  * `/^.*events.*\.csv/` - ciselnik akci
+Formát `cityvizor` je společný interní formát pro ruční upload, automatizované předání z ODT modulu i data vytvořená externím konvertorem. Jeden importní adresář může obsahovat několik CSV souborů; importer je rozpoznává podle názvu bez ohledu na velikost písmen.
 
-## Ginis import a .kxx format
+| Vzor názvu souboru | Účel | Data odstraněná před importem v režimu nahrazení |
+| --- | --- | --- |
+| `/^.*accounting.*\.csv/` | Účetní záznamy | `data.accounting` |
+| `/^.*payments.*\.csv/` | Platby a faktury | `data.payments` |
+| `/^.*data.*\.csv/` | Společný soubor účetních záznamů a plateb | `data.accounting` a `data.payments` |
+| `/^.*events.*\.csv/` | Číselník akcí | `data.events` |
 
-* ASP.NET worker najde v databazi v `app.imports` tabulce zaznam se statusem `pending` a formatem `ginis`. Ocekava, ze field `importDir` tohoto zaznamu bude nastaven na cestu k souboru `import_metadata.json`, ktery se nachazi v import adresari. Ocekava, ze metadata soubor ma nasledujici strukturu:
+První tři druhy souborů procházejí stejným datovým parserem. Z každého řádku vznikne účetní záznam; u typů `KDF` a `KOF` navíc vznikne odpovídající platba. Název souboru tedy ovlivňuje především to, která původní data se při režimu nahrazení smažou. V režimu append se předchozí data nemažou.
 
-  ```json
-  {
-  	"Format": "kxx",
-  	"ImportId": 42,
-  	"AccoutingFileName": "/path/ucto.kxx",
-  	"BudgetFileName" : "/path/rozp.kxx"
-  }
-  ```
+Řádky typu `POK` představují skutečnost a řádky typu `ROZ` rozpočet. CSV používá středník jako oddělovač. Parser podporuje anglické i vybrané české aliasy hlaviček, nezávisle na velikosti písmen; povinné sloupce závisejí na typu profilu a souboru. Následná validace kontroluje povinné hodnoty, čísla a data. Chyba v běžném Cityvizor importu ukončí celý job a zápis doménových dat se vrátí zpět.
 
-* worker nacte soubory urcene cestami v metadatech, provede parsovani .kxx (viz. dale), tim ziska seznam `AccountingRecords` a seznam `PaymentRecords` (slitim zaznamu z obou souboru). Ty ulozi na disk do souboru `/path/accounting.csv.` a `/path/payments.csv`. Nastavi format prislusne import entity v db na `cityvizor` a `importDir` teto entity na `/path/`, aby byla dalsi faze importu zpacoavana puvodnim .js parserem.
+## GINIS import a formát KXX
 
-  * pozdeji, az bude i `cityvizor` faze importu zpracovavana novym ASP.NET workerem, woker na konci `ginis` importu vytvori novy metadata file s informacemi pro `cityvizor`  fazi importu a nastavi `importDir` na cestu k tomuto souboru
+Účetní systém GINIS poskytuje data dvěma cestami:
 
-    ```json
-    {
-    	"Format": "kxx",
-    	"ImportId": 42,
-    	"AccoutingFileName": "/path/accounting.csv",
-    	"PaymentsFileName": "/path/payments.csv"
-    }
-    ```
+* **S ODT modulem** – modul vytvoří ZIP s CSV ve formátu Cityvizoru a odešle jej přímo do importního API. Server proto zakládá běžný job s formátem `cityvizor`.
+* **Bez ODT modulu** – účetní a rozpočtová data se vyexportují jako soubory KXX (věta 56g). Ty je nejprve nutné převést na `accounting.csv` a `payments.csv` a výsledné soubory ručně nahrát v administraci jako import `cityvizor`.
 
-### Parsovani .kxx
+Aktuální serverový worker formát `ginis` nepodporuje a KXX soubory přímo nezpracovává. Níže popsaný převodník pochází z vývojové větve `feature/importer`; není součástí hlavní importní pipeline v tomto repozitáři.
 
-* parsovani .kxx formatu ma na starost `Converter` projekt `Cityvizor.Importer.sln` 
-* parsovani probiha ve dvou fazich
-  * nejprve `KxxParser` naparsuje jedtotlive radky .kxx souboru a sestavi z nich seznam `KxxDocument` objektu (radky prislusne danemu "dokumentu" jsou urceny podle `DocumentId`)
-  * nasledne `KxxRecordBuilder` zpracuje `KxxDocument`s a vytvori na jejich zaklade seznam `AccountingRecord`s a seznam `PaymentRecords` - tyto objekty uz maji format odpovidajici strukture `accounting.csv` a `payments.csv` souboru, ktere ocekava `citivizor` import
+### Převod formátu KXX
 
+Převodní logika je v projektu `Cityvizor.Importer.Converter`, který je součástí řešení `Cityvizor.Importer.sln`. Převod probíhá ve dvou hlavních krocích:
+
+1. `KxxParser` načte jednotlivé řádky KXX a sestaví z nich objekty `KxxDocument`. Řádky patřící ke stejnému dokladu propojuje pomocí `DocumentId`.
+2. `KxxRecordBuilder` dokumenty zvaliduje a převede na kolekce `AccountingRecord` a `PaymentRecord`, které odpovídají struktuře souborů `accounting.csv` a `payments.csv`.
+
+Převodník může zpracovat účetní i rozpočtový KXX soubor, sloučí vytvořené záznamy a zapíše výsledná CSV. Další zpracování už zajišťuje standardní Cityvizor import popsaný výše.
 
 ![kxxParser](https://github.com/cityvizor/cityvizor/assets/54283724/82972f0f-507a-464e-9caf-4fe25aa289c9)
 
@@ -333,8 +325,6 @@ G/$rrrrccccccccctttttttttttttttttttttttttttttttttttttttt...
 Pokud `KxxDocument` odpovida typu payments, z kazdeho balance zaznamu v danem dokumentu je vytvoren 1 `PaymentRecord`.
 
 Pokud `KxxDocument` odpovida typu accounting, jeho balances se sgrupuju podle `uint Paraghraph, uint Item, ulong Organization, ulong OrganizationUnit, AccountingRecordType RecordType`. Z kazde takove grupy balances je vytvoren 1 `AccountingRecord` tak, ze jsou castky jednotlivych balances secteny.
-
-
 
 
 
