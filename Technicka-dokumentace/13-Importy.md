@@ -1,6 +1,6 @@
 Cityvizor podporuje následující vstupní cesty a formáty importu dat:
 
-* `cityvizor` – výměnný vstupní CSV formát pro účetní záznamy, platby a číselník akcí. Používá jej ODT modul i ruční import souborů vytvořených externím konvertorem.
+* `cityvizor` – vstupní CSV formát pro účetní záznamy, platby a číselník akcí. Používá jej ODT modul i ruční import souborů vytvořených externím konvertorem.
 * GINIS / KXX – ODT modul vytvoří Cityvizor ZIP a předá jej přes importní API. Bez ODT modulu je nejprve nutné převést soubory KXX (věta 56g) na `accounting.csv` a `payments.csv`; do aplikace pak vstupují jako formát `cityvizor`.
 * `internetstream` – automatický import otevřených dat. Worker podle nastavení roku stáhne ZIP se soubory `RU.csv` a `SK.csv`, převede je na účetní záznamy a platby a zapíše je do Cityvizoru.
 * `pbo_expected_plan`, `pbo_real_plan`, `pbo_aa_names` – samostatné CSV importy očekávaného plánu, reálného plánu a názvů analytických účtů příspěvkových organizací.
