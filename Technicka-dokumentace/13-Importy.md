@@ -1,6 +1,6 @@
 Cityvizor podporuje následující vstupní cesty a formáty importu dat:
 
-* `cityvizor` – primární interní formát. Vstupem jsou CSV soubory se strukturou Cityvizoru pro účetní záznamy, platby a číselník akcí.
+* `cityvizor` – výměnný vstupní CSV formát pro účetní záznamy, platby a číselník akcí. Používá jej ODT modul i ruční import souborů vytvořených externím konvertorem.
 * GINIS / KXX – ODT modul vytvoří Cityvizor ZIP a předá jej přes importní API. Bez ODT modulu je nejprve nutné převést soubory KXX (věta 56g) na `accounting.csv` a `payments.csv`; do aplikace pak vstupují jako formát `cityvizor`.
 * `internetstream` – automatický import otevřených dat. Worker podle nastavení roku stáhne ZIP se soubory `RU.csv` a `SK.csv`, převede je na účetní záznamy a platby a zapíše je do Cityvizoru.
 * `pbo_expected_plan`, `pbo_real_plan`, `pbo_aa_names` – samostatné CSV importy očekávaného plánu, reálného plánu a názvů analytických účtů příspěvkových organizací.
@@ -11,7 +11,7 @@ flowchart TB
     direction TB
     O1["GINIS"]
     O2["ODT modul"]
-    O3["Cityvizor ZIP<br/>data / accounting / payments / events CSV"]
+    O3["Formát cityvizor<br/>ZIP: data / accounting / payments / events CSV"]
     O4["Import API<br/>automatizované předání"]
     O1 --> O2 --> O3 --> O4
   end
@@ -28,9 +28,10 @@ flowchart TB
     direction TB
     K1["GINIS"]
     K2["KXX"]
-    K3["KXX parser<br/>→ Cityvizor accounting.csv + payments.csv"]
-    K4["Ruční upload v administraci"]
-    K1 --> K2 --> K3 --> K4
+    K3["KXX parser"]
+    K4["Formát cityvizor<br/>accounting.csv + payments.csv"]
+    K5["Ruční upload v administraci"]
+    K1 --> K2 --> K3 --> K4 --> K5
   end
 
   subgraph PBO[PBO]
@@ -41,7 +42,7 @@ flowchart TB
   end
 
   O4 --> UPLOAD
-  K4 --> UPLOAD
+  K5 --> UPLOAD
   P2 --> UPLOAD
   I3 --> DOWNLOAD
 
@@ -68,7 +69,7 @@ flowchart TB
   classDef database fill:#f3eafa,stroke:#80609a,color:#291d33;
 
   class O1,O2,O3,O4,I1,I2,I3 automatic;
-  class K1,K2,K3,K4,P1,P2 manual;
+  class K1,K2,K3,K4,K5,P1,P2 manual;
   class UPLOAD,DOWNLOAD,Q,W,CV,IS,PP process;
   class D1,D2,D3 database;
 ```
@@ -96,6 +97,8 @@ Samostatný Node.js/TypeScript worker kontroluje frontu každých deset sekund. 
 * `internetstream` → InternetStream parser,
 * `pbo_expected_plan`, `pbo_real_plan`, `pbo_aa_names` → PBO parser.
 
+Cityvizor a InternetStream mají odlišné vstupní soubory a vlastní parsery. Oba parsery ale převádějí řádky do stejné interní reprezentace `ImportChunk`, která rozlišuje účetní záznam, platbu a akci. Tyto objekty potom procházejí společnou validací `PostprocessingTransformer` a společným zápisem přes `DatabaseWriter`. Společná část tedy začíná až za parsery; nejde o společný souborový formát. PBO importy používají vlastní záznamy, validaci a writer.
+
 Importy se zpracovávají sériově. Job ve stavu `processing` starší než 30 minut worker označí jako chybný; toto označení samo o sobě nezastaví případné stále běžící zpracování.
 
 Importer načte soubory z `importDir`, naparsuje a zvaliduje řádky a přes transformery je zapíše do příslušných tabulek `data.*`. Zápis business dat probíhá v databázové transakci: při běžné chybě se změny rollbacknou, jinak se commitnou. Aktualizace validity roku a finálního stavu importu probíhají samostatně mimo tuto transakci.
@@ -104,7 +107,9 @@ Po dokončení worker uloží do `app.imports` stav `success` nebo `error`, čas
 
 ## Cityvizor import
 
-Formát `cityvizor` je společný interní formát pro ruční upload, automatizované předání z ODT modulu i data vytvořená externím konvertorem. Jeden importní adresář může obsahovat několik CSV souborů; importer je rozpoznává podle názvu bez ohledu na velikost písmen.
+Formát `cityvizor` je CSV formát pro předání dat do Cityvizoru. Přímo jej vytváří ODT modul a stejný formát je také výstupem KXX parseru u převodu KXX bez ODT modulu. Takto připravené soubory lze předat přes importní API nebo ručně nahrát v administraci. InternetStream naproti tomu používá vlastní soubory `RU.csv` a `SK.csv`, které zpracovává samostatný parser.
+
+Jeden Cityvizor importní adresář může obsahovat několik CSV souborů; importer je rozpoznává podle názvu bez ohledu na velikost písmen.
 
 | Vzor názvu souboru | Účel | Data odstraněná před importem v režimu nahrazení |
 | --- | --- | --- |
